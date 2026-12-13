@@ -16,6 +16,8 @@ import json
 import os
 import sys
 
+from .workflow_api import ApiError
+
 TOOLS = [
     {
         "name": "search_knowledge",
@@ -71,7 +73,8 @@ class McpServer:
                 result = {}
             else:
                 return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": "method not found"}}
-        except KeyError:
+        except (KeyError, ApiError):
+            # Another caller's draft is indistinguishable from a missing one.
             result = {"content": [{"type": "text", "text": "not found"}], "isError": True}
         except ValueError as exc:
             result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
@@ -88,7 +91,7 @@ class McpServer:
                 stdout.flush()
 
 
-def build_server(knowledge=None, principal=None):
+def build_server(knowledge=None, principal=None, workflow_api=None):
     from .config import DATA_DIR, environment_database_url
     from .governance import LOCAL_ADMIN
     from .main import KnowledgeService
@@ -105,7 +108,7 @@ def build_server(knowledge=None, principal=None):
             raise SystemExit("KNOWBASE_MCP_TOKEN must be a valid Knowbase access token")
     else:
         principal = LOCAL_ADMIN
-    api = WorkflowApi(build_workflow_service(knowledge.store))
+    api = workflow_api or WorkflowApi(build_workflow_service(knowledge.store))
 
     def search(query):
         config, key = knowledge.snapshot()

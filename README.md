@@ -12,7 +12,7 @@ MCP（読み取り専用）: search_knowledge / get_workflow_status
 
 設計判断：モデルは提案のみ、権限と実行可否はサーバーが決定／書き込みは人の確認必須／条件付き UPDATE（atomic claim）で二重送信を防止／タイムアウト・5xx は結果不明として UUID マーカーで照合／失敗しても下書き保持、webhook 失敗は Issue と分離／MCP に書き込みツールなし。
 
-検証済み（2026-12-13、`feature/it-support-workflow`）：バックエンド 359 passed（PostgreSQL 用 46 件はローカルでは skip、CI の pgvector サービスで強制実行し全ステップ成功）、フロントエンド 19/19、Ruff 通過。実 GitHub への書き込みは専用 demo リポジトリで Issue #1 を作成して確認（同リポジトリは現在 private のため外部からは開けません）。ローカル HTTP 全経路（uvicorn + SQLite、GitHub は決定的スタブ、LLM キーなしの未解決引き継ぎ、実 webhook 受信と失敗分離）は `python -m scripts.workflow_local_e2e` で再現できます。MCP は実ストアの種文書で ACL 外文書が出ないことをテスト済み。
+検証済み（2026-12-13、`feature/it-support-workflow`）：バックエンド 362 passed（PostgreSQL 用 47 件はローカルでは skip。直前のコミットは CI の pgvector サービスで強制実行し全ステップ成功）、フロントエンド 19/19、Ruff 通過。実 GitHub への書き込みは専用 demo リポジトリで Issue #1 を作成して確認（同リポジトリは現在 private のため外部からは開けません）。ローカル HTTP 全経路（uvicorn + SQLite、GitHub は決定的スタブ、LLM キーなしの未解決引き継ぎ、実 webhook 受信と失敗分離）は `python -m scripts.workflow_local_e2e` で再現できます。MCP は実ストアの種文書で ACL 外文書が出ないことをテスト済みで、stdio に加えてリモート HTTP（`POST /mcp`、リクエストごとの Bearer 認証、ステートレス JSON のみでSSE／セッション／OAuth なし）も同じ読み取り専用2ツールを提供します。
 
 制約を明記します：実ユーザー・本番運用はありません。Agent 評価は自作の凍結 24 問（Task Success 18/24）で、一般的な正確性を保証しません。ブラウザー画面での確認カード操作の収録は未実施で、画面ロジックはフロントエンドテスト、サーバー経路は上記 E2E で検証しています。詳細は [ワークフロー](docs/workflow.md) と [2 分デモ台本](docs/workflow-demo.md)。
 

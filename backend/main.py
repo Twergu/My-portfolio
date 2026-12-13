@@ -27,6 +27,7 @@ from .agent_service import install_agent_routes
 from .config import DATA_DIR, ROOT, Settings, environment_settings
 from .demo_security import DemoGuard, DemoLimit, DemoProvider, allowed_hosts
 from .governance import LOCAL_ADMIN, DocumentMetadata, RetrievalFilters
+from .mcp_http import mcp_router
 from .providers import ModelError, OpenAICompatibleProvider
 from .rag import answer, chunks_from_pages, embed
 from .store import create_store
@@ -462,7 +463,7 @@ def create_app(data_dir=DATA_DIR, database_url=None, provider=None, workflow_tra
         ):
             return JSONResponse({"detail": "Demo request too large"}, status_code=413)
         origin = request.headers.get("origin")
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path != "/mcp":
             expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
             if (origin and origin != expected) or request.headers.get("sec-fetch-site") == "cross-site":
                 return JSONResponse({"detail": "仅允许从本机应用页面发起操作。"}, status_code=403)
@@ -671,7 +672,10 @@ def create_app(data_dir=DATA_DIR, database_url=None, provider=None, workflow_tra
 
     workflow = build_workflow_service(service.store, transport=workflow_transport, webhook=workflow_webhook)
     app.state.workflow = workflow
-    app.include_router(workflow_router(WorkflowApi(workflow)))
+    workflow_api = WorkflowApi(workflow)
+    app.include_router(workflow_router(workflow_api))
+    if not demo:  # remote MCP authenticates per request; demo quotas stay browser-only
+        app.include_router(mcp_router(service, workflow_api))
     # The read-only portfolio demo must not create drafts as a side effect
     # of an inference request; workflow writes are already blocked above.
     install_agent_routes(app, service, identify, workflow=None if demo else workflow)
