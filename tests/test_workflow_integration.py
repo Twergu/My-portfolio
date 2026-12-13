@@ -152,3 +152,42 @@ def test_mcp_is_read_only(store):
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "submit_issue", "arguments": {}}}
     )
     assert write["result"]["isError"]
+
+
+def test_mcp_search_uses_real_store_and_acl(store):
+    """Seeded documents in the real store; secret doc must never surface."""
+    from types import SimpleNamespace
+
+    from backend.config import Settings
+    from backend.mcp_server import build_server
+    from backend.rag import local_vector
+
+    settings = Settings(mode="local", min_score=0)
+    _, token = store.provision_user("mcp-reader", ["reader"])
+    principal = store.authenticate(token)
+    texts = {
+        "visible": "VPNに接続できない場合は再起動してから再試行してください。",
+        "secret": "VPN 管理者専用の秘密手順です。",
+    }
+    for doc_id, text in texts.items():
+        store.register_document(
+            {"id": doc_id, "name": doc_id + ".pdf", "sha256": doc_id, "size": 1,
+             "status": "queued", "created_at": "2026-01-01"}
+        )
+        store.commit_chunks(doc_id, [{"page": 1, "ordinal": 0, "text": text}],
+                            [local_vector(text)], settings.profile)
+    store.grant_document("visible", "reader", "read")
+    service = build_workflow_service(store, environ={})
+    draft = service.create_draft(owner_id=principal.id, title="VPN", body="接続できない")
+    knowledge = SimpleNamespace(store=store, provider=None, snapshot=lambda: (settings, ""))
+    server = build_server(knowledge=knowledge, principal=principal)
+
+    def call(name, arguments):
+        r = server.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                           "params": {"name": name, "arguments": arguments}})
+        return json.loads(r["result"]["content"][0]["text"])
+
+    found = call("search_knowledge", {"query": "VPNに接続できない"})
+    assert [s["document_id"] for s in found["sources"]] == ["visible"]
+    assert "秘密" not in json.dumps(found, ensure_ascii=False)
+    assert call("get_workflow_status", {"draft_id": draft.id})["status"] == "draft"

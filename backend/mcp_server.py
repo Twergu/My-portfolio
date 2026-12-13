@@ -88,7 +88,7 @@ class McpServer:
                 stdout.flush()
 
 
-def build_server():
+def build_server(knowledge=None, principal=None):
     from .config import DATA_DIR, environment_database_url
     from .governance import LOCAL_ADMIN
     from .main import KnowledgeService
@@ -96,8 +96,10 @@ def build_server():
     from .workflow_api import WorkflowApi
     from .workflow_runtime import build_workflow_service
 
-    knowledge = KnowledgeService(DATA_DIR, database_url=environment_database_url())
-    if os.getenv("RAG_AUTH_MODE", "local") == "required":
+    knowledge = knowledge or KnowledgeService(DATA_DIR, database_url=environment_database_url())
+    if principal is not None:
+        pass
+    elif os.getenv("RAG_AUTH_MODE", "local") == "required":
         principal = knowledge.store.authenticate(os.getenv("KNOWBASE_MCP_TOKEN", ""))
         if principal is None:
             raise SystemExit("KNOWBASE_MCP_TOKEN must be a valid Knowbase access token")
