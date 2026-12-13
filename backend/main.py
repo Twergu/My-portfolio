@@ -31,6 +31,9 @@ from .providers import ModelError, OpenAICompatibleProvider
 from .rag import answer, chunks_from_pages, embed
 from .store import create_store
 from .telemetry import Metrics
+from .workflow_api import WorkflowApi
+from .workflow_fastapi import workflow_router
+from .workflow_runtime import build_workflow_service
 
 ACTIVE = ("queued", "parsing", "embedding")
 MAX_BYTES = 20 * 1024 * 1024
@@ -297,7 +300,7 @@ class KnowledgeService:
                 self.record_metrics("indexing", outcome, metrics.as_dict(), doc_id)
 
 
-def create_app(data_dir=DATA_DIR, database_url=None, provider=None):
+def create_app(data_dir=DATA_DIR, database_url=None, provider=None, workflow_transport=None, workflow_webhook=None):
     auth_mode = os.getenv("RAG_AUTH_MODE", "local")
     demo = os.getenv("RAG_DEMO_MODE", "0") == "1"
     if auth_mode not in ("local", "required"):
@@ -666,6 +669,11 @@ def create_app(data_dir=DATA_DIR, database_url=None, provider=None):
         finally:
             service.record_metrics("question", outcome, measurements.as_dict())
 
-    install_agent_routes(app, service, identify)
+    workflow = build_workflow_service(service.store, transport=workflow_transport, webhook=workflow_webhook)
+    app.state.workflow = workflow
+    app.include_router(workflow_router(WorkflowApi(workflow)))
+    # The read-only portfolio demo must not create drafts as a side effect
+    # of an inference request; workflow writes are already blocked above.
+    install_agent_routes(app, service, identify, workflow=None if demo else workflow)
     app.mount("/", StaticFiles(directory=ROOT / "dist", html=True), name="ui")
     return app

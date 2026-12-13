@@ -19,6 +19,7 @@ from .clarification import clarification_context
 from .governance import RetrievalFilters
 from .rag import answer_from_sources, answer_language
 from .telemetry import Metrics
+from .workflow_runtime import agent_handoff_draft
 
 
 class AgentQuestion(BaseModel):
@@ -123,8 +124,9 @@ def evidence_sources(state):
 
 
 class AgentService:
-    def __init__(self, knowledge, *, clock=time.monotonic, calendar=None):
+    def __init__(self, knowledge, *, clock=time.monotonic, calendar=None, workflow=None):
         self.knowledge = knowledge
+        self.workflow = workflow
         self.clock = clock
         self.calendar = calendar or CalendarConfig()
         self.tasks = {}
@@ -153,6 +155,11 @@ class AgentService:
             task = PendingTask(principal.id, question, self.clock() + self.ttl_seconds)
             self.tasks[task_id] = task
             return task_id, task
+
+    def _handoff(self, owner_id, inquiry, reason, sources=()):
+        if self.workflow is None:
+            return None
+        return agent_handoff_draft(self.workflow, owner_id=owner_id, inquiry=inquiry, reason=reason, sources=sources)
 
     def cancel(self, task_id, principal):
         with self.lock:
@@ -225,6 +232,7 @@ class AgentService:
             if not self.knowledge.store.has_searchable(config.profile, allowed):
                 outcome = "unavailable"
                 return {
+                    "workflow_draft": self._handoff(principal.id, question.question, "no_accessible_evidence"),
                     "status": outcome,
                     "failure_code": "no_accessible_evidence",
                     "task_id": None,
@@ -303,6 +311,16 @@ class AgentService:
                         "actions_executed": False,
                     }
             guard()
+            if response["status"] in ("unavailable", "insufficient_evidence"):
+                # Unresolved / no evidence / needs a person: propose a draft
+                # only. Submission is not a model tool; a person confirms
+                # through the workflow API.
+                response["workflow_draft"] = self._handoff(
+                    principal.id,
+                    "\n".join(turn.text for turn in state.turns) or question.question,
+                    response.get("failure_code") or response["status"],
+                    response.get("sources") or [],
+                )
             if response["status"] == "needs_input" and task.expires <= self.clock():
                 # A slow request must not advertise a handle that cannot resume.
                 state.status, state.questions, state.failure_code = "limit_reached", [], "task_expired"
@@ -333,8 +351,8 @@ class AgentService:
             self.knowledge.record_metrics("agent", outcome, metrics.as_dict())
 
 
-def install_agent_routes(app, knowledge, identify):
-    service = AgentService(knowledge)
+def install_agent_routes(app, knowledge, identify, workflow=None):
+    service = AgentService(knowledge, workflow=workflow)
     app.state.agent = service
 
     @app.post("/api/agent")

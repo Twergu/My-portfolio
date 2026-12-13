@@ -63,3 +63,9 @@
 /* Public portfolio demo context; normal local workspace is unchanged. */
 .demo-notice { margin: 12px 24px; padding: 12px 16px; border: 1px solid #ddd9cb; border-radius: 8px; background: #fff9e9; color: #534c37; font-size: 13px; line-height: 1.6; }
 #app [data-action][hidden], #dropzone[hidden] { display: none !important; }
+
+.workflow-draft{border:1px solid var(--line,#ddd);border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:10px}
+.workflow-draft-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.workflow-draft label{display:grid;gap:4px;font-size:13px}
+.workflow-draft input,.workflow-draft textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--line,#ddd);border-radius:8px;font:inherit}
+.workflow-draft-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
